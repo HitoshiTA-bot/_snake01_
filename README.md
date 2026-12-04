@@ -1,20 +1,77 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Excel 格式驗證器
 
-# Run and deploy your AI Studio app
+上傳 Excel 表格，自動檢查欄位格式是否符合需求，並列出所有不符合的儲存格。
+所有運算都在**瀏覽器本機**完成，檔案不會上傳到任何伺服器。
 
-This contains everything you need to run your app locally.
+## 最簡單：單一 HTML 檔（免安裝）
 
-View your app in AI Studio: https://ai.studio/apps/61a82fe4-4f50-4754-b905-9b17f086c259
+直接用瀏覽器打開專案根目錄的 [`excel-validator.html`](excel-validator.html)。
+不需要 Node.js，SheetJS 與新北市村里界資料都內嵌在檔案裡，離線也能用。
+修改程式後用 `npm run build:html` 重新產生。
 
-## Run Locally
+## 欄位規則
 
-**Prerequisites:**  Node.js
+**每個工作表的第 1、2 列不檢查**（標題／子標題），資料從第 3 列起算。
+只檢查下列欄位（依欄位位置，與標題文字無關）；對應表在 [`src/validate-workbook.ts`](src/validate-workbook.ts) 的 `COLUMN_RULES`，畫面上的「調整各欄規則」也可以臨時更改。
+空白儲存格不檢查。
 
+| 欄位 | 範例 | 規則 |
+| --- | --- | --- |
+| **AK** | `…(115_…` | 必須含有 `(115_` |
+| **BN**（年月日） | `114/7/1` | 民國 3 碼（100–199）或西元 4 碼（1912–2200）；月 1–12、日 1–31。**數字不可有前導 0**（`114/07/01` 判為錯） |
+| **BO** | `115` | 必須等於 `115` |
+| **BP**（類別） | `4` | `4`、`5`、`10`、`15`、`17` 之一 |
+| **BQ**（電路聯單編號） | `PC1N106xxxxx` | `PC1N106` 開頭，其後接數字 |
+| **BS**（狀態） | `V` | `V`、`退`、`調` 或空白 |
+| **BT**（速率） | `60M/20M`、`4G` | `數字單位/數字單位` 或單一 `數字單位`，單位 K/M/G/T，數字不可前導 0 |
+| **BU**、**BW** | `1152xxxx` | `1152` 或 `1153` 開頭，其後接數字 |
+| **BV**、**BX**、**BY**、**BZ**（IP） | `192.168.0.1` | IPv4，每組 0–255，可單獨為 0，但不可前導 0（`01`） |
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+BR 欄本身不檢查。
+
+**跨列檢查**（每個工作表內）：
+
+1. **BW 不可重複**。
+2. **BQ／BR／BU 一致性**：兩列只要 BQ、BR、BU 其中一欄相同，三欄就必須全部相同。
+
+**逐列跨欄**：BT 為 `4G` 時 BX 必須是 `192.168.x.x`；BX 是 `192.168.x.x` 時 BT 必須是 `4G`。
+
+**日期讀取**：BN 若是 Excel 的真正日期（序號），會轉成民國 `年/月/日`（無前導 0）再檢查；若是文字則原樣檢查。
+
+**略過的工作表**：`刪除`、`派出所代碼表`、`複製用-表頭含語法`、`工作表4`、`範本`、`暫存`、`暫時2`、`臨時1`、`臨時2`（`SKIP_SHEETS`）。
+
+## 依日期只檢查特定列
+
+輸入一個日期（如 `114/7/1`，民國或西元皆可，`114/07/01` 視為同一天）後，只檢查 BN 等於這一天的列，跨列檢查也只在這些列之間比對，畫面會顯示「符合 N 列」。
+勾選「忽略日期，檢查全部」則檢查所有列。
+
+## 地理核對（只限新北市，預設關閉）
+
+勾選「啟用地理核對」後，以 **AI（緯度）**、**AJ（經度）** 找出座標所在的區與里，核對 **AD（區公所）**、**AE（村里）** 是否正確。
+
+- 村里界來自國土測繪中心（NLSC）**村(里)界圖 1150407 版**，只取新北市 29 區、1032 個里，以約 1 公尺精度簡化後存成 [`src/nt_villages.json`](src/nt_villages.json)。重新產生：`python3 scripts/build_nt_villages.py VILLAGE_NLSC_xxxxxxx.shp src/nt_villages.json`（需要 `pyshp`、`shapely`）。
+- **20 公尺里界容差**：NLSC 界線與 Google 地圖在個別界線上會差幾公尺。座標雖然不在 AD／AE 所寫的區里內，但距該區里邊界 20 公尺內就視為相符；明顯落在別的里才回報。
+- 座標不在任何里內、但距最近的里 30 公尺內（界線縫隙），就歸入最近的里；更遠則回報「座標不在新北市範圍內或查無村里」。
+- AD 可寫 `新店區公所`、`新店區` 或 `新店`；AE 的罕用字有別名，例如 `石嘈里`／`石碆里` → `石曹里`、`瓦窯里` → `瓦磘里`、`灰窯里` → `灰磘里`。
+- AI／AJ 空白或不是數字時略過該列。
+
+調整容差：改 [`src/geo.ts`](src/geo.ts) 的 `BORDER_TOL_M`（界線容差）與 `GAP_SNAP_M`（縫隙歸入距離）。
+
+## 兩種檢查模式
+
+1. **欄位對應**（預設）：依上表欄位檢查，包含跨列、日期篩選與地理核對。
+2. **全表掃描**：不看欄位位置，凡是看起來像 IP、日期、速率或 PC1N 編號的儲存格都檢查。
+
+結果列出工作表、儲存格、格式、內容與錯誤原因，可匯出 CSV（Excel 可直接開啟）。
+
+## 開發
+
+```bash
+npm install
+npm run dev         # http://localhost:3000（網址加 #snake 可開原本的貪食蛇遊戲）
+npm test            # 規則、跨列、日期篩選、地理核對的測試
+npm run lint        # 型別檢查
+npm run build:html  # 重新產生 excel-validator.html
+```
+
+所有規則集中在 [`src/validators.ts`](src/validators.ts)，每個規則都是獨立的純函式。

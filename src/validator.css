@@ -1,0 +1,43 @@
+.xv {
+  --fg: #1f2937;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #0f766e;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.xv h1 { font-size: 24px; margin: 0 0 4px; }
+.xv .muted { color: var(--muted); font-size: 13px; }
+.xv .error { color: #b91c1c; }
+.xv .drop {
+  display: block;
+  margin: 16px 0;
+  padding: 28px;
+  border: 2px dashed #94a3b8;
+  border-radius: 10px;
+  text-align: center;
+  cursor: pointer;
+  background: #f8fafc;
+}
+.xv .drop.over { border-color: var(--accent); background: #ecfdf5; }
+.xv .drop input { display: none; }
+.xv .panel { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+.xv .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; }
+.xv input[type='text'] { padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+.xv .badge { background: #e0f2fe; color: #075985; padding: 2px 8px; border-radius: 999px; font-size: 13px; }
+.xv button.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 14px; }
+.xv .rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin: 8px 0; }
+.xv .rules .col { display: inline-block; width: 32px; font-weight: 600; font-family: ui-monospace, monospace; }
+.xv .summary .good { color: #15803d; font-weight: 600; }
+.xv .summary .bad { color: #b91c1c; font-weight: 600; }
+.xv a.button { background: var(--accent); color: #fff; padding: 4px 12px; border-radius: 6px; text-decoration: none; font-size: 14px; }
+.xv .table-wrap { overflow-x: auto; }
+.xv table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.xv th, .xv td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.xv th { background: #f1f5f9; position: sticky; top: 0; }
+.xv .mono { font-family: ui-monospace, monospace; white-space: nowrap; }
