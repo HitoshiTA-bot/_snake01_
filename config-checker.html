@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>config / edit 配對檢查</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1f2328; --muted: #656d76;
+    --border: #d0d7de; --ok: #1a7f37; --ok-bg: #dafbe1; --err: #cf222e; --err-bg: #ffebe9;
+    --accent: #0969da; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK TC", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  textarea { width: 100%; min-height: 260px; font-family: var(--mono); font-size: 13px; padding: 10px;
+             border: 1px solid var(--border); border-radius: 8px; resize: vertical; tab-size: 4; }
+  textarea.drag { border-color: var(--accent); outline: 2px dashed var(--accent); }
+  button, .filebtn { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+                     background: #f6f8fa; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:hover, .filebtn:hover { filter: brightness(0.96); }
+  input[type=file] { display: none; }
+  label.opt { color: var(--muted); font-size: 0.9rem; display: inline-flex; gap: 6px; align-items: center; }
+  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  .summary { padding: 12px 14px; border-radius: 8px; font-weight: 600; margin-bottom: 12px; }
+  .summary.ok { background: var(--ok-bg); color: var(--ok); }
+  .summary.err { background: var(--err-bg); color: var(--err); }
+  .stats { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: 0.9rem; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #f6f8fa; font-weight: 600; }
+  td.ln { font-family: var(--mono); white-space: nowrap; }
+  td.code { font-family: var(--mono); white-space: pre-wrap; word-break: break-all; }
+  a.jump { color: var(--accent); text-decoration: none; cursor: pointer; }
+  .tag { display: inline-block; font-size: 0.78rem; padding: 1px 8px; border-radius: 999px; background: var(--err-bg); color: var(--err); white-space: nowrap; }
+  #view { position: relative; font-family: var(--mono); font-size: 13px; max-height: 480px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  #view div { display: flex; white-space: pre; }
+  #view .n { flex: 0 0 auto; width: 4.5em; text-align: right; padding-right: 10px; color: var(--muted); user-select: none; background: #f6f8fa; }
+  #view .t { padding-left: 8px; }
+  #view .bad { background: var(--err-bg); }
+  #view .bad .n { color: var(--err); font-weight: 700; }
+  #view .flash { outline: 2px solid var(--accent); }
+  h2 { font-size: 1.1rem; margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>config / edit 配對檢查</h1>
+  <p class="sub">每個 <code>config</code> 要有對應的 <code>end</code>，每個 <code>edit</code> 要有對應的 <code>next</code>（支援巢狀）。所有處理都在瀏覽器內完成，檔案不會上傳到任何地方。</p>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:10px">
+      <label class="filebtn" for="file">📂 選擇文字檔</label>
+      <input type="file" id="file" accept=".txt,.conf,.cfg,.log,text/plain,*/*">
+      <label class="opt">檔案編碼
+        <select id="enc">
+          <option value="utf-8">UTF-8</option>
+          <option value="big5">Big5</option>
+          <option value="shift_jis">Shift_JIS</option>
+          <option value="gbk">GBK</option>
+        </select>
+      </label>
+      <label class="opt"><input type="checkbox" id="ci" checked> 不分大小寫</label>
+      <label class="opt"><input type="checkbox" id="skipComments" checked> 略過 # 開頭的註解行</label>
+      <span id="fname" class="hint" style="margin:0"></span>
+    </div>
+    <textarea id="input" spellcheck="false" placeholder="把設定檔內容貼在這裡，或把檔案拖曳進來…"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="check">檢查</button>
+      <button id="sample">載入範例</button>
+      <button id="clear">清除</button>
+    </div>
+    <div class="hint">判斷規則：每行去掉前後空白後，第一個字是 <code>config</code> / <code>edit</code> 視為開始，整行是 <code>end</code> / <code>next</code>（後面可接註解）視為結束。</div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <h2>檢查結果</h2>
+    <div id="summary" class="summary"></div>
+    <div id="stats" class="stats"></div>
+    <div id="tableWrap"></div>
+  </section>
+
+  <section class="card" id="viewCard" hidden>
+    <h2>原文（標示問題行）</h2>
+    <div id="view"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const input = $("input");
+
+  const SAMPLE = [
+    "config system global",
+    "    set hostname \"FGT-01\"",
+    "end",
+    "config firewall address",
+    "    edit \"LAN\"",
+    "        set subnet 192.168.1.0 255.255.255.0",
+    "    next",
+    "    edit \"DMZ\"",
+    "        set subnet 10.0.0.0 255.255.255.0",
+    "    edit \"WEB\"",
+    "        set subnet 10.0.1.0 255.255.255.0",
+    "    next",
+    "end",
+    "config system interface",
+    "    edit \"port1\"",
+    "        config ipv6",
+    "            set ip6-mode static",
+    "        end",
+    "    next",
+    "next",
+    "config router static",
+    "    edit 1",
+    "        set gateway 192.168.1.254",
+    "    next"
+  ].join("\n");
+
+  /**
+   * Stack-based check. Returns a list of problems with line numbers.
+   * Recovery rules (so one mistake doesn't cascade):
+   *  - `end` while the top is an `edit`: those edits are missing `next`; pop them, then close the config.
+   *  - `end` with no open config: stray end.
+   *  - `next` while the top is a `config` (or nothing open): stray next.
+   *  - At EOF, everything still open is unclosed.
+   */
+  function check(text, opts) {
+    const lines = text.split(/\r\n|\r|\n/);
+    const stack = [];
+    const problems = [];
+    const counts = { config: 0, end: 0, edit: 0, next: 0 };
+    const norm = (s) => (opts.ci ? s.toLowerCase() : s);
+
+    lines.forEach((raw, i) => {
+      const ln = i + 1;
+      const t = raw.trim();
+      if (!t) return;
+      if (opts.skipComments && t.startsWith("#")) return;
+      const word = norm(t.split(/\s+/)[0]);
+      const rest = t.slice(t.split(/\s+/)[0].length).trim();
+      const bareClose = rest === "" || rest.startsWith("#");
+
+      if (word === "config" || word === "edit") {
+        counts[word]++;
+        stack.push({ kind: word, line: ln, text: raw });
+      } else if (word === "end" && bareClose) {
+        counts.end++;
+        const hasConfig = stack.some((f) => f.kind === "config");
+        if (!hasConfig) {
+          problems.push({ line: ln, text: raw, type: "多餘的 end", detail: "前面沒有尚未關閉的 config" });
+          return;
+        }
+        while (stack.length && stack[stack.length - 1].kind === "edit") {
+          const e = stack.pop();
+          problems.push({ line: e.line, text: e.text, type: "edit 缺少 next",
+                          detail: "在第 " + ln + " 行的 end 之前沒有對應的 next" });
+        }
+        stack.pop();
+      } else if (word === "next" && bareClose) {
+        counts.next++;
+        const top = stack[stack.length - 1];
+        if (top && top.kind === "edit") {
+          stack.pop();
+        } else {
+          problems.push({ line: ln, text: raw, type: "多餘的 next",
+                          detail: top ? "目前在第 " + top.line + " 行的 config 內，沒有尚未關閉的 edit"
+                                      : "前面沒有尚未關閉的 edit" });
+        }
+      }
+    });
+
+    while (stack.length) {
+      const f = stack.pop();
+      problems.push({ line: f.line, text: f.text,
+                      type: f.kind === "config" ? "config 缺少 end" : "edit 缺少 next",
+                      detail: "到檔案結尾都沒有關閉" });
+    }
+    problems.sort((a, b) => a.line - b.line);
+    return { lines, problems, counts };
+  }
+
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function render(res) {
+    $("resultCard").hidden = false;
+    $("viewCard").hidden = false;
+    const s = $("summary");
+    const c = res.counts;
+    if (res.problems.length === 0) {
+      s.className = "summary ok";
+      s.textContent = "✅ 全部配對正確，沒有發現問題。";
+    } else {
+      s.className = "summary err";
+      s.textContent = "❌ 發現 " + res.problems.length + " 個不配對的地方。";
+    }
+    $("stats").innerHTML =
+      "<span>總行數：" + res.lines.length + "</span>" +
+      "<span>config：" + c.config + " ／ end：" + c.end + "</span>" +
+      "<span>edit：" + c.edit + " ／ next：" + c.next + "</span>";
+
+    if (res.problems.length) {
+      let h = "<table><thead><tr><th>行號</th><th>問題</th><th>內容</th><th>說明</th></tr></thead><tbody>";
+      res.problems.forEach((p) => {
+        h += "<tr><td class='ln'><a class='jump' data-line='" + p.line + "'>第 " + p.line + " 行</a></td>" +
+             "<td><span class='tag'>" + esc(p.type) + "</span></td>" +
+             "<td class='code'>" + esc(p.text.trim()) + "</td>" +
+             "<td>" + esc(p.detail) + "</td></tr>";
+      });
+      $("tableWrap").innerHTML = h + "</tbody></table>";
+    } else {
+      $("tableWrap").innerHTML = "";
+    }
+
+    const bad = new Set(res.problems.map((p) => p.line));
+    const frag = res.lines.map((l, i) =>
+      "<div id='L" + (i + 1) + "'" + (bad.has(i + 1) ? " class='bad'" : "") + ">" +
+      "<span class='n'>" + (i + 1) + "</span><span class='t'>" + (esc(l) || " ") + "</span></div>").join("");
+    $("view").innerHTML = frag;
+  }
+
+  function run() {
+    render(check(input.value, { ci: $("ci").checked, skipComments: $("skipComments").checked }));
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => { input.value = r.result; $("fname").textContent = "已載入：" + file.name; run(); };
+    r.onerror = () => alert("讀取檔案失敗");
+    r.readAsText(file, $("enc").value);
+  }
+
+  let lastFile = null;
+  $("file").addEventListener("change", (e) => { lastFile = e.target.files[0]; loadFile(lastFile); e.target.value = ""; });
+  $("enc").addEventListener("change", () => { if (lastFile) loadFile(lastFile); });
+  $("check").addEventListener("click", run);
+  $("ci").addEventListener("change", () => { if (input.value) run(); });
+  $("skipComments").addEventListener("change", () => { if (input.value) run(); });
+  $("sample").addEventListener("click", () => { input.value = SAMPLE; $("fname").textContent = ""; lastFile = null; run(); });
+  $("clear").addEventListener("click", () => {
+    input.value = ""; $("fname").textContent = ""; lastFile = null;
+    $("resultCard").hidden = true; $("viewCard").hidden = true;
+  });
+  input.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") run(); });
+
+  ["dragenter", "dragover"].forEach((ev) => input.addEventListener(ev, (e) => { e.preventDefault(); input.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach((ev) => input.addEventListener(ev, () => input.classList.remove("drag")));
+  input.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) { lastFile = f; loadFile(f); }
+  });
+
+  $("tableWrap").addEventListener("click", (e) => {
+    const a = e.target.closest("a.jump");
+    if (!a) return;
+    const row = $("L" + a.dataset.line);
+    if (!row) return;
+    const view = $("view");
+    view.scrollTop = row.offsetTop - view.clientHeight / 2;
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1200);
+  });
+
+  // exposed for testing
+  window.__configCheck = check;
+})();
+</script>
+</body>
+</html>
